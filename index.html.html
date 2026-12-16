@@ -1,0 +1,766 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0B1622" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>MotionSense AI — Mobile Fitness &amp; Yoga Trainer</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5.1675469404/pose.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils@0.3.1675466124/drawing_utils.js"></script>
+  <style>
+    body { background-color: #0B1622; color: #F1F5F9; font-family: Inter, system-ui, -apple-system, sans-serif; }
+    .card { background-color: #122334; border: 1px solid #1E3A52; }
+    .mirror { transform: scaleX(-1); }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Toast notification (replaces alert) -->
+  <div id="toast" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 hidden px-4 py-2 rounded-xl text-sm font-semibold shadow-lg bg-emerald-500 text-slate-950"></div>
+
+  <!-- SCREEN 1: SPLASH -->
+  <section id="screen-splash" class="flex-1 flex flex-col items-center justify-center p-6 text-center">
+    <span class="px-3 py-1 rounded-full text-xs font-bold tracking-wider uppercase bg-[#122334] text-teal-400 border border-[#1E3A52] mb-5">
+      Mobile AI Fitness &amp; Yoga Trainer
+    </span>
+    <h1 class="text-4xl sm:text-5xl font-extrabold tracking-tight mb-2">
+      MotionSense <span class="text-[#00E676]">AI</span>
+    </h1>
+    <p class="text-slate-400 text-sm sm:text-base max-w-md mb-8">
+      Track Reps &bull; Hold Yoga Asanas &bull; Live Posture Coach &bull; Voice Cues
+    </p>
+    <div class="w-full max-w-xs space-y-3">
+      <button id="btn-start-app" class="w-full py-3.5 rounded-xl font-bold text-slate-950 bg-[#00E676] hover:bg-teal-400 transition">
+        Start Exercise / Yoga
+      </button>
+      <button id="btn-open-history" class="w-full py-3 rounded-xl font-semibold text-slate-200 card hover:bg-[#1A324A] transition">
+        Workout History
+      </button>
+    </div>
+    <p class="text-xs text-slate-500 italic mt-7">"Train Smart, Eat Right, Stay Fit!"</p>
+    <p class="text-xs text-slate-500 mt-3 max-w-sm">
+      Tip: On your phone browser, tap <strong>Add to Home Screen</strong> to install as an app.
+    </p>
+  </section>
+
+  <!-- SCREEN 2: SELECT EXERCISE OR YOGA ASANA -->
+  <section id="screen-select" class="hidden flex-1 flex flex-col items-center p-4 sm:p-6 max-w-3xl w-full mx-auto">
+    <div class="w-full flex items-center justify-between mb-4">
+      <button id="btn-select-back" class="px-3 py-1.5 rounded-lg text-sm text-slate-300 card">&larr; Back</button>
+      <h2 class="text-xl font-bold">Select Activity</h2>
+      <span class="w-14"></span>
+    </div>
+
+    <div class="grid grid-cols-2 gap-2 w-full max-w-md mb-5">
+      <button id="tab-strength" class="py-2.5 rounded-xl font-bold text-sm bg-[#00E676] text-slate-950">
+        Strength (8)
+      </button>
+      <button id="tab-yoga" class="py-2.5 rounded-xl font-bold text-sm card text-slate-200">
+        Yoga Asanas (12)
+      </button>
+    </div>
+
+    <div id="activity-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full"></div>
+  </section>
+
+  <!-- SCREEN 3: VIDEO SOURCE & TARGET -->
+  <section id="screen-setup" class="hidden flex-1 flex flex-col items-center justify-center p-5 max-w-md w-full mx-auto text-center">
+    <h2 id="setup-title" class="text-2xl font-bold mb-1">Setup Session</h2>
+    <p id="setup-subtitle" class="text-sm text-teal-400 mb-5"></p>
+
+    <div class="card rounded-2xl p-4 w-full mb-5">
+      <p id="target-label" class="text-xs uppercase tracking-wider text-slate-400 mb-2">Target Repetitions</p>
+      <div id="target-buttons" class="flex flex-wrap justify-center gap-2 mb-4"></div>
+      <div id="weight-section">
+        <p class="text-xs uppercase tracking-wider text-slate-400 mb-2">Weight (kg)</p>
+        <div id="weight-buttons" class="flex flex-wrap justify-center gap-2"></div>
+      </div>
+      <p id="setup-summary" class="mt-4 text-sm font-bold text-[#00E676]"></p>
+    </div>
+
+    <div class="w-full space-y-3">
+      <button id="btn-use-camera" class="w-full py-3.5 rounded-xl font-bold text-slate-950 bg-[#00E676] hover:bg-teal-400 transition">
+        Start Live Camera
+      </button>
+      <label class="block w-full py-3 rounded-xl font-semibold text-slate-200 card hover:bg-[#1A324A] cursor-pointer transition">
+        Upload Video File (.mp4, .mov)
+        <input id="input-video-file" type="file" accept="video/*" class="hidden" />
+      </label>
+      <button id="btn-setup-back" class="w-full py-2.5 rounded-xl text-sm text-slate-400 hover:text-white">
+        &larr; Back
+      </button>
+    </div>
+  </section>
+
+  <!-- SCREEN 4: LIVE CV TRACKER -->
+  <section id="screen-tracker" class="hidden flex-1 flex flex-col p-3 sm:p-4 max-w-5xl w-full mx-auto">
+    <!-- Top HUD -->
+    <div class="card rounded-xl p-2.5 flex flex-wrap items-center justify-between gap-2 mb-2">
+      <div class="flex items-center gap-2 flex-wrap">
+        <span id="hud-counter" class="px-3 py-1 rounded-lg bg-[#0B1622] text-[#00E676] font-extrabold text-sm">REPS: 0/10</span>
+        <span id="hud-stage" class="px-3 py-1 rounded-lg bg-[#0B1622] text-slate-100 font-bold text-sm">START</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="btn-flip-cam" class="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-[#0B1622] text-sky-400 border border-[#1E3A52]">Flip Cam</button>
+        <button id="btn-calibrate" class="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-amber-400 text-slate-950">Calibrate</button>
+        <button id="btn-voice-toggle" class="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-teal-400 text-slate-950">Voice: ON</button>
+        <button id="btn-finish-session" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-red-500 text-white">Finish</button>
+      </div>
+    </div>
+
+    <!-- Progress bar -->
+    <div class="w-full h-2.5 bg-[#122334] rounded-full overflow-hidden mb-2">
+      <div id="progress-fill" class="h-full bg-[#00E676] transition-all duration-150" style="width: 0%"></div>
+    </div>
+
+    <!-- Main Video + Coach Grid -->
+    <div class="flex-1 grid grid-cols-1 lg:grid-cols-3 gap-3 min-h-0">
+      <div class="lg:col-span-2 relative bg-black rounded-xl overflow-hidden flex items-center justify-center min-h-[280px]">
+        <video id="video-input" class="hidden" playsinline muted></video>
+        <canvas id="pose-canvas" class="max-w-full max-h-[58vh] w-auto h-auto rounded-xl"></canvas>
+      </div>
+
+      <!-- Posture Coach & Mistake Guide -->
+      <div class="card rounded-xl p-3.5 flex flex-col justify-between">
+        <div>
+          <h3 id="coach-title" class="text-sm font-bold text-teal-400 mb-2">Posture Coach</h3>
+          <p class="text-[11px] uppercase tracking-wider text-slate-400 font-bold mb-1">Ideal Posture</p>
+          <ul id="coach-tips" class="text-xs text-slate-200 space-y-1 mb-3 list-disc list-inside"></ul>
+
+          <p class="text-[11px] uppercase tracking-wider text-amber-400 font-bold mb-1">Live Fix to Complete Rep</p>
+          <div id="live-suggestion" class="p-2.5 rounded-lg bg-[#0B1622] text-xs font-bold text-[#00E676] mb-3">
+            Ready to start!
+          </div>
+        </div>
+
+        <div>
+          <p class="text-[11px] uppercase tracking-wider text-slate-400 font-bold mb-1">Mistakes This Session</p>
+          <p id="mistakes-list" class="text-xs text-[#00E676]">None yet &#10003;</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom 3-Color Banner -->
+    <div id="feedback-banner" class="mt-2 py-2.5 px-4 rounded-xl text-center font-bold text-sm bg-[#0F3D2E] text-[#00E676]">
+      Position yourself in the camera frame
+    </div>
+  </section>
+
+  <!-- SCREEN 5: SUMMARY -->
+  <section id="screen-summary" class="hidden flex-1 flex items-center justify-center p-5">
+    <div class="card rounded-2xl p-6 max-w-md w-full border-2 border-teal-500">
+      <h2 id="summary-title" class="text-xl font-extrabold text-[#00E676] text-center mb-4">Session Summary</h2>
+      <div id="summary-rows" class="space-y-2.5 text-sm mb-5"></div>
+      <div class="grid grid-cols-3 gap-2">
+        <button id="btn-sum-new" class="py-2.5 rounded-xl font-bold text-xs bg-[#00E676] text-slate-950">New</button>
+        <button id="btn-sum-history" class="py-2.5 rounded-xl font-bold text-xs bg-sky-500 text-white">History</button>
+        <button id="btn-sum-home" class="py-2.5 rounded-xl font-bold text-xs bg-[#0B1622] text-slate-200">Home</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- SCREEN 6: HISTORY -->
+  <section id="screen-history" class="hidden flex-1 flex flex-col p-4 sm:p-6 max-w-4xl w-full mx-auto">
+    <div class="flex items-center justify-between mb-4">
+      <h2 class="text-xl font-bold">Workout &amp; Yoga History</h2>
+      <button id="btn-hist-back" class="px-3 py-1.5 rounded-lg text-sm card">&larr; Home</button>
+    </div>
+    <div id="history-totals" class="grid grid-cols-3 gap-2.5 mb-4"></div>
+    <div id="history-list" class="space-y-2 overflow-y-auto"></div>
+  </section>
+
+<script>
+(() => {
+  const EXERCISES = {
+    bicep_curl: { name: "Bicep Curl", muscles: "Biceps, Forearms", lm: [11, 13, 15], start: 160, mid: 40, inv: false, kcal: 0.35, wFactor: 0.06,
+      tips: ["Keep elbow pinned to your ribs", "Curl up to <= 40 deg", "Extend arm fully >= 160 deg"],
+      fixes: { swing: "Keep elbow pinned; don't swing shoulder.", mid: "Curl higher to <= 40 deg to count rep.", ret: "Straighten arm fully (>= 160 deg)." } },
+    push_up: { name: "Push Up", muscles: "Chest, Triceps, Core", lm: [12, 14, 16], start: 160, mid: 90, inv: false, kcal: 0.55, wFactor: 0.03,
+      tips: ["Keep body in straight plank line", "Lower chest to <= 90 deg", "Push to full lockout >= 160 deg"],
+      fixes: { sag: "Tighten core & glutes; avoid hip sag.", mid: "Lower chest further to <= 90 deg.", ret: "Push all the way up (>= 160 deg)." } },
+    squat: { name: "Squat", muscles: "Quads, Glutes, Core", lm: [24, 26, 28], start: 170, mid: 80, inv: false, kcal: 0.65, wFactor: 0.05,
+      tips: ["Keep chest lifted & back neutral", "Sit down until knees <= 80 deg", "Stand tall >= 170 deg"],
+      fixes: { lean: "Keep chest proud & eyes forward.", mid: "Sit lower until <= 80 deg to count rep.", ret: "Stand all the way up (>= 170 deg)." } },
+    shoulder_press: { name: "Shoulder Press", muscles: "Deltoids, Triceps", lm: [12, 14, 16], start: 160, mid: 80, inv: false, kcal: 0.45, wFactor: 0.06,
+      tips: ["Brace core; avoid back arch", "Lower to shoulder height <= 80 deg", "Press overhead >= 160 deg"],
+      fixes: { lean: "Tighten abs; keep torso upright.", mid: "Lower arms to <= 80 deg first.", ret: "Press fully overhead (>= 160 deg)." } },
+    deadlift: { name: "Deadlift", muscles: "Hamstrings, Glutes, Back", lm: [12, 24, 26], start: 165, mid: 100, inv: false, kcal: 0.70, wFactor: 0.06,
+      tips: ["Keep spine flat & shoulders back", "Hinge hips to <= 100 deg", "Stand tall >= 165 deg"],
+      fixes: { lean: "Keep chest proud & spine neutral.", mid: "Hinge hips back to <= 100 deg.", ret: "Stand fully tall (>= 165 deg)." } },
+    lunges: { name: "Lunges", muscles: "Quads, Glutes, Balance", lm: [24, 26, 28], start: 165, mid: 90, inv: false, kcal: 0.60, wFactor: 0.05,
+      tips: ["Keep torso upright", "Lower until front knee <= 90 deg", "Return standing >= 165 deg"],
+      fixes: { lean: "Keep chest upright over hips.", mid: "Lower hips to <= 90 deg.", ret: "Return fully upright (>= 165 deg)." } },
+    lateral_raise: { name: "Lateral Raise", muscles: "Lateral Deltoids", lm: [24, 12, 14], start: 25, mid: 85, inv: true, kcal: 0.35, wFactor: 0.05,
+      tips: ["Stand tall without swinging torso", "Raise arms to >= 85 deg", "Lower smoothly to <= 25 deg"],
+      fixes: { lean: "Keep torso steady.", mid: "Lift arms higher to >= 85 deg.", ret: "Lower arms to sides (<= 25 deg)." } },
+    jumping_jacks: { name: "Jumping Jacks", muscles: "Full Body, Cardio", lm: [24, 12, 14], start: 35, mid: 140, inv: true, kcal: 0.50, wFactor: 0.01,
+      tips: ["Land softly on balls of feet", "Swing arms overhead >= 140 deg", "Return arms to sides <= 35 deg"],
+      fixes: { mid: "Reach arms higher overhead (>= 140 deg).", ret: "Bring arms down to <= 35 deg." } }
+  };
+
+  const YOGA = {
+    tadasana: { name: "Mountain Pose", sanskrit: "Tadasana", cat: "Standing", lm: [24, 26, 28], kcal: 2.5,
+      tips: ["Knees straight >= 160 deg", "Spine tall & upright", "Relax shoulders"] },
+    vrikshasana: { name: "Tree Pose", sanskrit: "Vrikshasana", cat: "Balancing", lm: [23, 25, 27], kcal: 3.0,
+      tips: ["Standing leg straight >= 155 deg", "Raised knee bent outward", "Torso centered"] },
+    trikonasana: { name: "Triangle Pose", sanskrit: "Trikonasana", cat: "Standing", lm: [24, 26, 28], kcal: 3.2,
+      tips: ["Both legs straight >= 155 deg", "Hinge torso sideways", "Stack shoulders"] },
+    virabhadrasana_1: { name: "Warrior I", sanskrit: "Virabhadrasana I", cat: "Standing", lm: [24, 26, 28], kcal: 4.0,
+      tips: ["Front knee bent 80-120 deg", "Back leg straight", "Chest lifted"] },
+    virabhadrasana_2: { name: "Warrior II", sanskrit: "Virabhadrasana II", cat: "Standing", lm: [24, 26, 28], kcal: 4.0,
+      tips: ["Front knee bent over ankle", "Back leg strong", "Arms extended level"] },
+    utkatasana: { name: "Chair Pose", sanskrit: "Utkatasana", cat: "Standing", lm: [24, 26, 28], kcal: 4.5,
+      tips: ["Sit knees 75-125 deg", "Weight in heels", "Chest lifted"] },
+    bhujangasana: { name: "Cobra Pose", sanskrit: "Bhujangasana", cat: "Floor", lm: [12, 14, 16], kcal: 3.0,
+      tips: ["Press palms gently", "Shoulders away from ears", "Lift chest"] },
+    adho_mukha_svanasana: { name: "Downward Dog", sanskrit: "Adho Mukha Svanasana", cat: "Floor", lm: [12, 24, 28], kcal: 3.8,
+      tips: ["Lift hips into inverted V", "Legs straight", "Press heels down"] },
+    phalakasana: { name: "Plank Pose", sanskrit: "Phalakasana", cat: "Floor", lm: [12, 24, 28], kcal: 4.5,
+      tips: ["Body straight >= 155 deg", "Wrists under shoulders", "Engage core"] },
+    setu_bandhasana: { name: "Bridge Pose", sanskrit: "Setu Bandhasana", cat: "Floor", lm: [12, 24, 26], kcal: 3.2,
+      tips: ["Heels near glutes", "Lift hips high >= 135 deg", "Knees hip-width"] },
+    paschimottanasana: { name: "Seated Forward Bend", sanskrit: "Paschimottanasana", cat: "Seated", lm: [12, 24, 26], kcal: 2.6,
+      tips: ["Knees straight >= 150 deg", "Hinge from hips", "Fold forward calmly"] },
+    sukhasana: { name: "Easy / Lotus Pose", sanskrit: "Sukhasana", cat: "Seated", lm: [12, 24, 26], kcal: 1.8,
+      tips: ["Sit tall with upright spine", "Cross legs comfortably", "Relax shoulders"] }
+  };
+
+  const state = {
+    mode: "exercise",
+    selectedKey: "bicep_curl",
+    targetReps: 10,
+    weightKg: 5,
+    holdSec: 30,
+    voiceOn: true,
+    facingMode: "user",
+    stream: null,
+    rafId: null,
+    pose: null,
+    isVideoFile: false,
+    tracker: null,
+    lastSpokenAt: 0,
+    lastSpokenText: "",
+    lastRepSpoken: 0,
+    yogaTargetSpoken: false,
+    calStep: 0,
+    calStart: null,
+    lastAngle: 160
+  };
+
+  const $ = (id) => document.getElementById(id);
+  const screens = ["screen-splash", "screen-select", "screen-setup", "screen-tracker", "screen-summary", "screen-history"];
+
+  function showScreen(id) {
+    screens.forEach((s) => $(s).classList.add("hidden"));
+    $(id).classList.remove("hidden");
+  }
+
+  function showToast(msg) {
+    const t = $("toast");
+    t.textContent = msg;
+    t.classList.remove("hidden");
+    setTimeout(() => t.classList.add("hidden"), 2500);
+  }
+
+  function speak(text, force = false) {
+    if (!state.voiceOn || !("speechSynthesis" in window) || !text) return;
+    const now = Date.now();
+    if (!force && (now - state.lastSpokenAt < 2600 || (text === state.lastSpokenText && now - state.lastSpokenAt < 5000))) return;
+    state.lastSpokenAt = now;
+    state.lastSpokenText = text;
+    try {
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.rate = 1.05;
+      window.speechSynthesis.speak(u);
+    } catch (_) {}
+  }
+
+  function calcAngle(a, b, c) {
+    const rad = Math.atan2(c.y - b.y, c.x - b.x) - Math.atan2(a.y - b.y, a.x - b.x);
+    let ang = Math.abs(rad * 180 / Math.PI);
+    if (ang > 180) ang = 360 - ang;
+    return Math.round(ang * 10) / 10;
+  }
+
+  function tiltAngle(top, bot) {
+    const dx = Math.abs(top.x - bot.x);
+    const dy = Math.max(Math.abs(top.y - bot.y), 1e-6);
+    return Math.atan2(dx, dy) * 180 / Math.PI;
+  }
+
+  function getHistory() {
+    try {
+      return JSON.parse(localStorage.getItem("motionsense_history_v1") || "[]");
+    } catch (_) { return []; }
+  }
+
+  function saveHistory(entry) {
+    try {
+      const list = getHistory();
+      list.unshift(entry);
+      localStorage.setItem("motionsense_history_v1", JSON.stringify(list.slice(0, 50)));
+    } catch (_) {}
+  }
+
+  function renderSelectGrid() {
+    const grid = $("activity-grid");
+    grid.innerHTML = "";
+    const isEx = state.mode === "exercise";
+    $("tab-strength").className = isEx ? "py-2.5 rounded-xl font-bold text-sm bg-[#00E676] text-slate-950" : "py-2.5 rounded-xl font-bold text-sm card text-slate-200";
+    $("tab-yoga").className = !isEx ? "py-2.5 rounded-xl font-bold text-sm bg-teal-400 text-slate-950" : "py-2.5 rounded-xl font-bold text-sm card text-slate-200";
+
+    const items = isEx ? Object.entries(EXERCISES) : Object.entries(YOGA);
+    items.forEach(([key, cfg]) => {
+      const btn = document.createElement("button");
+      btn.className = "card rounded-xl p-3.5 text-left hover:bg-[#1A324A] transition";
+      btn.innerHTML = isEx
+        ? `<div class="font-bold text-sm text-white">${cfg.name}</div><div class="text-xs text-slate-400 mt-0.5">${cfg.muscles}</div>`
+        : `<div class="font-bold text-sm text-white">${cfg.sanskrit} (${cfg.name})</div><div class="text-xs text-slate-400 mt-0.5">${cfg.cat}</div>`;
+      btn.addEventListener("click", () => {
+        state.selectedKey = key;
+        renderSetup();
+        showScreen("screen-setup");
+      });
+      grid.appendChild(btn);
+    });
+  }
+
+  function renderSetup() {
+    const isEx = state.mode === "exercise";
+    const cfg = isEx ? EXERCISES[state.selectedKey] : YOGA[state.selectedKey];
+    $("setup-title").textContent = isEx ? cfg.name : `${cfg.sanskrit} (${cfg.name})`;
+    $("setup-subtitle").textContent = isEx ? cfg.muscles : `${cfg.cat} Yoga Asana`;
+
+    const tBox = $("target-buttons");
+    tBox.innerHTML = "";
+    if (isEx) {
+      $("target-label").textContent = "Target Repetitions";
+      $("weight-section").classList.remove("hidden");
+      [5, 10, 15, 20, 25].forEach((n) => {
+        const b = document.createElement("button");
+        b.className = `px-3 py-1.5 rounded-lg text-xs font-bold ${state.targetReps === n ? "bg-[#00E676] text-slate-950" : "bg-[#0B1622] text-slate-200"}`;
+        b.textContent = n;
+        b.addEventListener("click", () => { state.targetReps = n; renderSetup(); });
+        tBox.appendChild(b);
+      });
+      const wBox = $("weight-buttons");
+      wBox.innerHTML = "";
+      [0, 2.5, 5, 10, 15].forEach((w) => {
+        const b = document.createElement("button");
+        b.className = `px-3 py-1.5 rounded-lg text-xs font-bold ${state.weightKg === w ? "bg-teal-400 text-slate-950" : "bg-[#0B1622] text-slate-200"}`;
+        b.textContent = `${w} kg`;
+        b.addEventListener("click", () => { state.weightKg = w; renderSetup(); });
+        wBox.appendChild(b);
+      });
+      $("setup-summary").textContent = `Reps: ${state.targetReps} | Weight: ${state.weightKg} kg`;
+    } else {
+      $("target-label").textContent = "Target Hold Duration";
+      $("weight-section").classList.add("hidden");
+      [15, 30, 45, 60, 90].forEach((s) => {
+        const b = document.createElement("button");
+        b.className = `px-3 py-1.5 rounded-lg text-xs font-bold ${state.holdSec === s ? "bg-[#00E676] text-slate-950" : "bg-[#0B1622] text-slate-200"}`;
+        b.textContent = `${s}s`;
+        b.addEventListener("click", () => { state.holdSec = s; renderSetup(); });
+        tBox.appendChild(b);
+      });
+      $("setup-summary").textContent = `Hold Target: ${state.holdSec} seconds`;
+    }
+  }
+
+  function createTracker() {
+    if (state.mode === "exercise") {
+      const cfg = EXERCISES[state.selectedKey];
+      return {
+        mode: "exercise",
+        cfg,
+        startTh: cfg.start,
+        midTh: cfg.mid,
+        stage: "START",
+        reps: 0,
+        correct: 0,
+        incorrect: 0,
+        effort: false,
+        cycleErr: [],
+        errCounts: {},
+        startedAt: Date.now(),
+        lastText: "Ready — begin first rep",
+        lastLevel: "good",
+        lastFix: cfg.tips[0],
+        lastDir: "none"
+      };
+    } else {
+      const cfg = YOGA[state.selectedKey];
+      return {
+        mode: "yoga",
+        cfg,
+        holdSec: 0,
+        alignedFrames: 0,
+        totalFrames: 0,
+        errCounts: {},
+        startedAt: Date.now(),
+        lastTs: Date.now()
+      };
+    }
+  }
+
+  function evaluateFrame(lm) {
+    const t = state.tracker;
+    if (!lm) {
+      return { angle: 0, text: "Move fully into camera frame", level: "warning", fix: "Step back so your joints are visible.", dir: "none", progress: 0 };
+    }
+
+    if (t.mode === "exercise") {
+      const [ai, bi, ci] = t.cfg.lm;
+      const a = lm[ai], b = lm[bi], c = lm[ci];
+      if (!a || !b || !c || a.visibility < 0.4 || b.visibility < 0.4 || c.visibility < 0.4) {
+        return { angle: 0, text: "Show full joint in camera", level: "warning", fix: "Adjust camera angle.", dir: "none", progress: Math.min(1, t.reps / state.targetReps) };
+      }
+      const angle = calcAngle(a, b, c);
+      state.lastAngle = angle;
+
+      let liveErr = null;
+      if (state.selectedKey === "bicep_curl" && lm[11] && lm[13] && Math.abs(lm[11].x - lm[13].x) > 0.12) liveErr = ["Arm Swing", t.cfg.fixes.swing, "inward"];
+      else if (state.selectedKey === "push_up" && lm[12] && lm[24] && lm[28] && calcAngle(lm[12], lm[24], lm[28]) < 155) liveErr = ["Hip Sag", t.cfg.fixes.sag, "up"];
+      else if ((state.selectedKey === "squat" || state.selectedKey === "deadlift") && lm[12] && lm[24] && tiltAngle(lm[12], lm[24]) > (state.selectedKey === "squat" ? 35 : 55)) liveErr = ["Forward Lean", t.cfg.fixes.lean, "up"];
+      else if (state.selectedKey === "lunges" && lm[12] && lm[24] && tiltAngle(lm[12], lm[24]) > 25) liveErr = ["Torso Lean", t.cfg.fixes.lean, "up"];
+      else if ((state.selectedKey === "shoulder_press" || state.selectedKey === "lateral_raise") && lm[12] && lm[24] && tiltAngle(lm[12], lm[24]) > 18) liveErr = ["Leaning", t.cfg.fixes.lean, "up"];
+
+      if (liveErr && !t.cycleErr.includes(liveErr[0])) t.cycleErr.push(liveErr[0]);
+
+      const inv = t.cfg.inv;
+      const reachedMid = inv ? angle >= t.midTh : angle <= t.midTh;
+      const reachedStart = inv ? angle <= t.startTh : angle >= t.startTh;
+      const inEffort = inv ? angle > t.startTh + 15 : angle < t.startTh - 25;
+      const retEarly = inv ? angle <= t.startTh + 5 : angle >= t.startTh - 5;
+
+      if (t.stage === "START") {
+        if (reachedMid) {
+          t.stage = "MID";
+          t.effort = false;
+          t.lastText = "Good range! Return to start";
+          t.lastLevel = "good";
+          t.lastFix = t.cfg.fixes.ret;
+          t.lastDir = inv ? "down" : "up";
+        } else if (inEffort) {
+          t.effort = true;
+          t.lastText = `Keep going (${Math.round(angle)} deg)`;
+          t.lastLevel = "warning";
+          t.lastFix = t.cfg.fixes.mid;
+          t.lastDir = (state.selectedKey === "squat" || state.selectedKey === "push_up" || state.selectedKey === "deadlift" || state.selectedKey === "lunges") ? "down" : "up";
+        } else if (t.effort && retEarly) {
+          t.errCounts["Incomplete Rep"] = (t.errCounts["Incomplete Rep"] || 0) + 1;
+          t.lastText = "Rep not counted: Incomplete range";
+          t.lastLevel = "error";
+          t.lastFix = t.cfg.fixes.mid;
+          t.lastDir = "up";
+          t.effort = false;
+          t.cycleErr = [];
+        }
+      } else if (t.stage === "MID" && reachedStart) {
+        t.reps += 1;
+        if (t.cycleErr.length > 0) {
+          t.incorrect += 1;
+          t.cycleErr.forEach((e) => { t.errCounts[e] = (t.errCounts[e] || 0) + 1; });
+          t.lastText = `Fix form: ${t.cycleErr[0]}`;
+          t.lastLevel = "error";
+        } else {
+          t.correct += 1;
+          t.lastText = "Good form! Full range";
+          t.lastLevel = "good";
+          t.lastFix = "Great rep! Keep the same tempo.";
+          t.lastDir = "none";
+        }
+        t.stage = "START";
+        t.effort = false;
+        t.cycleErr = [];
+      }
+
+      if (t.reps > state.lastRepSpoken) {
+        state.lastRepSpoken = t.reps;
+        speak(`Rep ${t.reps}`, true);
+      } else if (liveErr) {
+        speak(liveErr[0]);
+      }
+
+      return {
+        angle,
+        text: liveErr ? liveErr[0] : t.lastText,
+        level: liveErr ? "error" : t.lastLevel,
+        fix: liveErr ? liveErr[1] : t.lastFix,
+        dir: liveErr ? liveErr[2] : t.lastDir,
+        progress: Math.min(1, t.reps / state.targetReps)
+      };
+    } else {
+      const now = Date.now();
+      const dt = Math.min(0.4, (now - t.lastTs) / 1000);
+      t.lastTs = now;
+      const [ai, bi, ci] = t.cfg.lm;
+      const a = lm[ai], b = lm[bi], c = lm[ci];
+      if (!a || !b || !c) return { angle: 0, text: "Move fully into frame", level: "warning", fix: "Step back so full body is visible.", dir: "none", progress: Math.min(1, t.holdSec / state.holdSec) };
+      t.totalFrames += 1;
+      const angle = calcAngle(a, b, c);
+      let err = null;
+      const k = state.selectedKey;
+      if (k === "tadasana" && angle < 160) err = ["Straighten knees", "up"];
+      else if (k === "phalakasana" && angle < 155) err = ["Avoid hip sag", "up"];
+      else if ((k === "virabhadrasana_1" || k === "virabhadrasana_2") && angle > 130) err = ["Bend front knee deeper", "down"];
+      else if (k === "utkatasana" && angle > 135) err = ["Sit deeper into chair", "down"];
+      else if (k === "adho_mukha_svanasana" && angle > 115) err = ["Lift hips higher", "up"];
+      else if (k === "setu_bandhasana" && angle < 135) err = ["Lift hips higher", "up"];
+      else if (k === "paschimottanasana" && angle > 90) err = ["Fold torso closer", "down"];
+      else if (k === "sukhasana" && lm[12] && lm[24] && tiltAngle(lm[12], lm[24]) > 14) err = ["Sit tall — upright spine", "up"];
+
+      if (!err) {
+        t.alignedFrames += 1;
+        t.holdSec += dt;
+        if (t.holdSec >= state.holdSec && !state.yogaTargetSpoken) {
+          state.yogaTargetSpoken = true;
+          speak("Target hold completed!", true);
+        }
+        return { angle, text: "Hold steady! Great alignment", level: "good", fix: t.cfg.tips[0], dir: "none", progress: Math.min(1, t.holdSec / state.holdSec) };
+      } else {
+        t.errCounts[err[0]] = (t.errCounts[err[0]] || 0) + 1;
+        speak(err[0]);
+        return { angle, text: err[0], level: "error", fix: `Fix: ${err[0]}`, dir: err[1], progress: Math.min(1, t.holdSec / state.holdSec) };
+      }
+    }
+  }
+
+  function drawArrow(ctx, x, y, dir, color) {
+    if (dir === "none") return;
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+    ctx.lineWidth = 4;
+    const dx = dir === "inward" ? -28 : 0;
+    const dy = dir === "up" ? -32 : dir === "down" ? 32 : 0;
+    const sx = x - 28;
+    const sy = y;
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.lineTo(sx + dx, sy + dy);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(sx + dx, sy + dy, 5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  async function startTracking(fileUrl = null) {
+    stopTracking();
+    state.isVideoFile = Boolean(fileUrl);
+    state.tracker = createTracker();
+    state.lastRepSpoken = 0;
+    state.yogaTargetSpoken = false;
+    state.calStep = 0;
+
+    const cfg = state.tracker.cfg;
+    $("coach-title").textContent = `Posture Coach — ${state.mode === "yoga" ? cfg.sanskrit : cfg.name}`;
+    $("coach-tips").innerHTML = cfg.tips.map((t) => `<li>${t}</li>`).join("");
+    $("btn-calibrate").classList.toggle("hidden", state.mode === "yoga");
+    $("btn-flip-cam").classList.toggle("hidden", state.isVideoFile);
+
+    showScreen("screen-tracker");
+    const video = $("video-input");
+
+    if (fileUrl) {
+      video.src = fileUrl;
+      video.loop = false;
+      await video.play();
+    } else {
+      try {
+        state.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: state.facingMode }, audio: false });
+        video.srcObject = state.stream;
+        await video.play();
+      } catch (err) {
+        showToast("Camera permission needed or unavailable");
+        showScreen("screen-setup");
+        return;
+      }
+    }
+
+    if (!state.pose && typeof Pose !== "undefined") {
+      state.pose = new Pose({ locateFile: (f) => `https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5.1675469404/${f}` });
+      state.pose.setOptions({ modelComplexity: 1, smoothLandmarks: true, minDetectionConfidence: 0.6, minTrackingConfidence: 0.6 });
+      state.pose.onResults(onPoseResults);
+    }
+
+    speak(`Starting ${cfg.name}`, true);
+
+    const loop = async () => {
+      if (!state.tracker) return;
+      if (video.readyState >= 2 && state.pose) {
+        await state.pose.send({ image: video });
+      }
+      if (state.isVideoFile && video.ended) {
+        finishSession();
+        return;
+      }
+      state.rafId = requestAnimationFrame(loop);
+    };
+    state.rafId = requestAnimationFrame(loop);
+  }
+
+  function onPoseResults(results) {
+    if (!state.tracker) return;
+    const canvas = $("pose-canvas");
+    const video = $("video-input");
+    canvas.width = video.videoWidth || 640;
+    canvas.height = video.videoHeight || 480;
+    const ctx = canvas.getContext("2d");
+
+    ctx.save();
+    if (!state.isVideoFile && state.facingMode === "user") {
+      ctx.translate(canvas.width, 0);
+      ctx.scale(-1, 1);
+    }
+    ctx.drawImage(results.image, 0, 0, canvas.width, canvas.height);
+
+    const res = evaluateFrame(results.poseLandmarks);
+    const color = res.level === "good" ? "#00E676" : res.level === "warning" ? "#FFB300" : "#EF4444";
+
+    if (results.poseLandmarks && typeof drawConnectors !== "undefined") {
+      drawConnectors(ctx, results.poseLandmarks, POSE_CONNECTIONS, { color: "#CBD5E1", lineWidth: 2 });
+      drawLandmarks(ctx, results.poseLandmarks, { color, lineWidth: 1, radius: 3 });
+      const jIdx = state.tracker.cfg.lm[1];
+      const pt = results.poseLandmarks[jIdx];
+      if (pt) {
+        drawArrow(ctx, pt.x * canvas.width, pt.y * canvas.height, res.dir, color);
+      }
+    }
+    ctx.restore();
+
+    const t = state.tracker;
+    if (t.mode === "exercise") {
+      $("hud-counter").textContent = `REPS: ${t.reps}/${state.targetReps}`;
+      $("hud-stage").textContent = `${t.stage} (${Math.round(res.angle)} deg)`;
+    } else {
+      $("hud-counter").textContent = `HOLD: ${t.holdSec.toFixed(1)}s/${state.holdSec}s`;
+      $("hud-stage").textContent = `${res.level === "good" ? "ALIGNED" : "ADJUST"} (${Math.round(res.angle)} deg)`;
+    }
+    $("progress-fill").style.width = `${Math.round(res.progress * 100)}%`;
+
+    const banner = $("feedback-banner");
+    banner.textContent = res.text;
+    banner.className = `mt-2 py-2.5 px-4 rounded-xl text-center font-bold text-sm ${
+      res.level === "good" ? "bg-[#0F3D2E] text-[#00E676]" : res.level === "warning" ? "bg-[#3D2E0A] text-amber-400" : "bg-[#3F1419] text-red-400"
+    }`;
+    $("live-suggestion").textContent = res.fix;
+    $("live-suggestion").style.color = color;
+
+    const errs = Object.entries(t.errCounts);
+    $("mistakes-list").textContent = errs.length ? errs.map(([k, v]) => `${k}: ${v}x`).join(" | ") : "None yet ✓";
+    $("mistakes-list").className = errs.length ? "text-xs text-red-400" : "text-xs text-[#00E676]";
+  }
+
+  function stopTracking() {
+    if (state.rafId) cancelAnimationFrame(state.rafId);
+    state.rafId = null;
+    if (state.stream) {
+      state.stream.getTracks().forEach((tr) => tr.stop());
+      state.stream = null;
+    }
+    const video = $("video-input");
+    video.pause();
+    video.srcObject = null;
+    video.removeAttribute("src");
+  }
+
+  function finishSession() {
+    const t = state.tracker;
+    stopTracking();
+    state.tracker = null;
+    if (!t) return;
+
+    const dur = Math.max(1, (Date.now() - t.startedAt) / 1000);
+    const errText = Object.entries(t.errCounts).map(([k, v]) => `${k} (${v}x)`).join(", ") || "None";
+    let rows = [];
+    if (t.mode === "exercise") {
+      const acc = t.reps ? (t.correct / t.reps) * 100 : 0;
+      const kcal = (t.reps * (t.cfg.kcal + state.weightKg * t.cfg.wFactor)).toFixed(1);
+      rows = [
+        ["Exercise", t.cfg.name], ["Total Reps", `${t.reps}`], ["Correct / Incorrect", `${t.correct} / ${t.incorrect}`],
+        ["Accuracy", `${acc.toFixed(1)}%`], ["Calories", `${kcal} kcal`], ["Time", `${dur.toFixed(1)}s`], ["Mistakes", errText]
+      ];
+      saveHistory({ date: new Date().toLocaleDateString(), mode: "Strength", activity: t.cfg.name, result: `${t.reps} reps`, acc: `${acc.toFixed(0)}%`, kcal: `${kcal}` });
+    } else {
+      const acc = t.totalFrames ? (t.alignedFrames / t.totalFrames) * 100 : 0;
+      const kcal = ((t.holdSec / 60) * t.cfg.kcal).toFixed(2);
+      rows = [
+        ["Asana", `${t.cfg.sanskrit} (${t.cfg.name})`], ["Time Held", `${t.holdSec.toFixed(1)}s / ${state.holdSec}s`],
+        ["Accuracy", `${acc.toFixed(1)}%`], ["Calories", `${kcal} kcal`], ["Session Time", `${dur.toFixed(1)}s`], ["Alignment Cues", errText]
+      ];
+      saveHistory({ date: new Date().toLocaleDateString(), mode: "Yoga", activity: t.cfg.sanskrit, result: `${t.holdSec.toFixed(1)}s`, acc: `${acc.toFixed(0)}%`, kcal: `${kcal}` });
+    }
+
+    $("summary-rows").innerHTML = rows.map(([k, v]) => `<div class="flex justify-between gap-4 border-b border-[#1E3A52] pb-1.5"><span class="text-slate-400">${k}</span><span class="font-bold text-right">${v}</span></div>`).join("");
+    speak("Session completed", true);
+    showScreen("screen-summary");
+  }
+
+  function renderHistory() {
+    const list = getHistory();
+    const totalCal = list.reduce((s, x) => s + parseFloat(x.kcal || 0), 0).toFixed(1);
+    const avgAcc = list.length ? (list.reduce((s, x) => s + parseFloat(x.acc || 0), 0) / list.length).toFixed(0) : "0";
+    $("history-totals").innerHTML = [
+      ["Sessions", list.length, "text-[#00E676]"],
+      ["Calories", `${totalCal} kcal`, "text-amber-400"],
+      ["Avg Accuracy", `${avgAcc}%`, "text-teal-400"]
+    ].map(([l, v, c]) => `<div class="card rounded-xl p-3 text-center"><div class="text-xs text-slate-400">${l}</div><div class="text-lg font-extrabold ${c}">${v}</div></div>`).join("");
+
+    $("history-list").innerHTML = list.length
+      ? list.map((r) => `<div class="card rounded-xl p-3 flex justify-between items-center text-xs"><div><div class="font-bold text-sm text-white">${r.activity}</div><div class="text-slate-400">${r.date} &bull; ${r.mode} &bull; ${r.result}</div></div><div class="text-right"><div class="font-bold text-[#00E676]">${r.acc}</div><div class="text-amber-400">${r.kcal} kcal</div></div></div>`).join("")
+      : `<div class="card rounded-xl p-6 text-center text-slate-400 text-sm">No sessions recorded yet. Complete a workout or yoga hold to see your history!</div>`;
+  }
+
+  // Event bindings
+  $("btn-start-app").addEventListener("click", () => { renderSelectGrid(); showScreen("screen-select"); });
+  $("btn-open-history").addEventListener("click", () => { renderHistory(); showScreen("screen-history"); });
+  $("btn-select-back").addEventListener("click", () => showScreen("screen-splash"));
+  $("tab-strength").addEventListener("click", () => { state.mode = "exercise"; renderSelectGrid(); });
+  $("tab-yoga").addEventListener("click", () => { state.mode = "yoga"; renderSelectGrid(); });
+  $("btn-setup-back").addEventListener("click", () => { renderSelectGrid(); showScreen("screen-select"); });
+  $("btn-use-camera").addEventListener("click", () => startTracking(null));
+  $("input-video-file").addEventListener("change", (e) => {
+    const file = e.target.files[0];
+    if (file) startTracking(URL.createObjectURL(file));
+  });
+  $("btn-flip-cam").addEventListener("click", () => {
+    state.facingMode = state.facingMode === "user" ? "environment" : "user";
+    startTracking(null);
+  });
+  $("btn-calibrate").addEventListener("click", () => {
+    if (!state.tracker || state.tracker.mode !== "exercise") return;
+    if (state.calStep === 0 || state.calStep === 2) {
+      state.calStart = state.lastAngle;
+      state.calStep = 1;
+      showToast(`Start angle captured (${Math.round(state.calStart)} deg). Move to end & tap Calibrate.`);
+    } else {
+      const high = Math.max(state.calStart, state.lastAngle);
+      const low = Math.min(state.calStart, state.lastAngle);
+      if (high - low >= 20) {
+        state.tracker.startTh = state.tracker.cfg.inv ? low + 5 : high - 5;
+        state.tracker.midTh = state.tracker.cfg.inv ? high - 5 : low + 5;
+        showToast("Personalized calibration saved!");
+      } else {
+        showToast("Range too small (<20 deg)");
+      }
+      state.calStep = 2;
+    }
+  });
+  $("btn-voice-toggle").addEventListener("click", () => {
+    state.voiceOn = !state.voiceOn;
+    $("btn-voice-toggle").textContent = state.voiceOn ? "Voice: ON" : "Voice: OFF";
+    $("btn-voice-toggle").className = `px-2.5 py-1.5 rounded-lg text-xs font-bold ${state.voiceOn ? "bg-teal-400 text-slate-950" : "bg-[#0B1622] text-slate-400"}`;
+  });
+  $("btn-finish-session").addEventListener("click", finishSession);
+  $("btn-sum-new").addEventListener("click", () => { renderSelectGrid(); showScreen("screen-select"); });
+  $("btn-sum-history").addEventListener("click", () => { renderHistory(); showScreen("screen-history"); });
+  $("btn-sum-home").addEventListener("click", () => showScreen("screen-splash"));
+  $("btn-hist-back").addEventListener("click", () => showScreen("screen-splash"));
+})();
+</script>
+</body>
+</html>
