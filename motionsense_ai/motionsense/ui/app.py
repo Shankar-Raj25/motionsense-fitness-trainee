@@ -20,6 +20,8 @@ from motionsense.tracker import (
     SessionSummary,
 )
 from motionsense.ui import theme
+from motionsense.i18n import localized_activity_name, tr
+from motionsense.posture_clone import PostureCloneWidget
 from motionsense.voice_coach import VoiceCoach
 from motionsense.yoga import YOGA_ASANAS, YogaSummary, YogaTracker
 
@@ -43,7 +45,7 @@ class MotionSenseApp(tk.Tk):
     def __init__(self) -> None:
         super().__init__()
         self.title("MotionSense AI — AI-Powered Fitness & Yoga Trainer")
-        self.geometry("1120x760")
+        self.geometry("1220x780")
         self.minsize(960, 660)
         self.configure(bg=theme.BG_DARK)
 
@@ -55,9 +57,11 @@ class MotionSenseApp(tk.Tk):
         self.weight_kg: float = 5.0
         self.target_hold_seconds: int = 30
         self.voice_enabled: bool = True
+        self.lang: str = "en"
+        self._clone_widget: Optional[PostureCloneWidget] = None
 
         self._history = HistoryStore()
-        self._voice = VoiceCoach(enabled=self.voice_enabled)
+        self._voice = VoiceCoach(enabled=self.voice_enabled, language=self.lang)
 
         self._cap: Optional[cv2.VideoCapture] = None
         self._detector: Optional[PoseDetector] = None
@@ -77,6 +81,7 @@ class MotionSenseApp(tk.Tk):
 
     def _clear_container(self) -> None:
         self._stop_capture()
+        self._clone_widget = None
         self.unbind("<KeyPress-s>")
         self.unbind("<KeyPress-S>")
         for widget in self._container.winfo_children():
@@ -105,14 +110,49 @@ class MotionSenseApp(tk.Tk):
     # ------------------------------------------------------------------
     # Screen 1 — Splash
     # ------------------------------------------------------------------
+    def _toggle_language(self, screen: str = "splash") -> None:
+        self.lang = "hi" if self.lang == "en" else "en"
+        self._voice.set_language(self.lang)
+        if screen == "splash":
+            self.show_splash()
+        elif screen == "select":
+            self.show_exercise_select()
+        elif screen == "live":
+            if hasattr(self, "_lang_btn") and self._lang_btn.winfo_exists():
+                self._lang_btn.config(text=tr(self.lang, "lang_toggle"))
+            if hasattr(self, "_voice_btn") and self._voice_btn.winfo_exists():
+                self._voice_btn.config(text=tr(self.lang, "voice_on" if self.voice_enabled else "voice_off"))
+            if hasattr(self, "_finish_btn") and self._finish_btn.winfo_exists():
+                self._finish_btn.config(text=tr(self.lang, "finish_session"))
+            if hasattr(self, "_coach_title_lbl") and self._coach_title_lbl.winfo_exists():
+                if self.mode == "yoga":
+                    name = localized_activity_name(self.lang, "yoga", self.selected_asana, YOGA_ASANAS[self.selected_asana].sanskrit_name)
+                else:
+                    name = localized_activity_name(self.lang, "exercise", self.selected_exercise, EXERCISES[self.selected_exercise].name)
+                self._coach_title_lbl.config(text=f"{tr(self.lang, 'posture_coach')} — {name}")
+            if self._clone_widget is not None and self._clone_widget.winfo_exists():
+                self._clone_widget.set_language(self.lang)
+
     def show_splash(self) -> None:
         self._clear_container()
+        tk.Button(
+            self._container,
+            text=f"🌐 {tr(self.lang, 'lang_toggle')}",
+            bg=theme.BG_CARD,
+            fg=theme.ACCENT_TEAL,
+            font=("Segoe UI", 10, "bold"),
+            relief="flat",
+            cursor="hand2",
+            padx=12,
+            pady=6,
+            command=lambda: self._toggle_language("splash"),
+        ).place(relx=0.98, rely=0.03, anchor="ne")
         frame = tk.Frame(self._container, bg=theme.BG_DARK)
         frame.place(relx=0.5, rely=0.5, anchor="center")
 
         tk.Label(
             frame,
-            text="AI-POWERED FITNESS & YOGA TRAINER",
+            text=tr(self.lang, "badge"),
             bg=theme.BG_CARD,
             fg=theme.ACCENT_TEAL,
             font=("Segoe UI", 10, "bold"),
@@ -139,7 +179,7 @@ class MotionSenseApp(tk.Tk):
 
         tk.Label(
             frame,
-            text="Track Reps  •  Hold Asanas  •  AI Voice Coach  •  Progress History",
+            text=tr(self.lang, "subtitle"),
             bg=theme.BG_DARK,
             fg=theme.TEXT_MUTED,
             font=("Segoe UI", 13),
@@ -147,7 +187,7 @@ class MotionSenseApp(tk.Tk):
 
         tk.Button(
             frame,
-            text="Start Exercise / Yoga",
+            text=tr(self.lang, "start_btn"),
             bg=theme.ACCENT_GREEN,
             fg=theme.TEXT_DARK,
             activebackground=theme.ACCENT_TEAL,
@@ -162,7 +202,7 @@ class MotionSenseApp(tk.Tk):
 
         tk.Button(
             frame,
-            text="Workout History",
+            text=tr(self.lang, "history_btn"),
             bg=theme.BG_CARD,
             fg=theme.TEXT_PRIMARY,
             activebackground=theme.BG_CARD_HOVER,
@@ -177,7 +217,7 @@ class MotionSenseApp(tk.Tk):
 
         tk.Label(
             frame,
-            text='"Train Smart, Eat Right, Stay Fit!"',
+            text=tr(self.lang, "tagline"),
             bg=theme.BG_DARK,
             fg=theme.TEXT_MUTED,
             font=("Segoe UI", 11, "italic"),
@@ -191,12 +231,24 @@ class MotionSenseApp(tk.Tk):
         if active_tab in ("exercise", "yoga"):
             self.mode = active_tab
 
+        tk.Button(
+            self._container,
+            text=f"🌐 {tr(self.lang, 'lang_toggle')}",
+            bg=theme.BG_CARD,
+            fg=theme.ACCENT_TEAL,
+            font=("Segoe UI", 10, "bold"),
+            relief="flat",
+            cursor="hand2",
+            padx=12,
+            pady=6,
+            command=lambda: self._toggle_language("select"),
+        ).place(relx=0.98, rely=0.03, anchor="ne")
         wrapper = tk.Frame(self._container, bg=theme.BG_DARK)
         wrapper.place(relx=0.5, rely=0.5, anchor="center")
 
         tk.Label(
             wrapper,
-            text="Select Workout or Yoga Asana",
+            text=tr(self.lang, "select_title"),
             bg=theme.BG_DARK,
             fg=theme.TEXT_PRIMARY,
             font=theme.FONT_TITLE,
@@ -204,7 +256,7 @@ class MotionSenseApp(tk.Tk):
 
         tk.Label(
             wrapper,
-            text="Choose rep-based strength training or real-time Yoga pose alignment",
+            text=tr(self.lang, "select_sub"),
             bg=theme.BG_DARK,
             fg=theme.TEXT_MUTED,
             font=theme.FONT_SUBHEAD,
@@ -220,7 +272,7 @@ class MotionSenseApp(tk.Tk):
 
         tk.Button(
             tab_row,
-            text=f"Strength Exercises ({len(EXERCISES)})",
+            text=f"{tr(self.lang, 'tab_exercise')} ({len(EXERCISES)})",
             bg=ex_bg,
             fg=ex_fg,
             font=theme.FONT_BUTTON,
@@ -233,7 +285,7 @@ class MotionSenseApp(tk.Tk):
 
         tk.Button(
             tab_row,
-            text=f"Yoga Asanas ({len(YOGA_ASANAS)})",
+            text=f"{tr(self.lang, 'tab_yoga')} ({len(YOGA_ASANAS)})",
             bg=yg_bg,
             fg=yg_fg,
             font=theme.FONT_BUTTON,
@@ -598,8 +650,8 @@ class MotionSenseApp(tk.Tk):
                 target_seconds=self.target_hold_seconds,
             )
             posture_tips = YOGA_ASANAS[self.selected_asana].posture_tips
-            coach_title = YOGA_ASANAS[self.selected_asana].sanskrit_name
-            self._voice.speak(f"Starting {YOGA_ASANAS[self.selected_asana].name}", force=True)
+            coach_title = localized_activity_name(self.lang, "yoga", self.selected_asana, YOGA_ASANAS[self.selected_asana].sanskrit_name)
+            self._voice.speak(tr(self.lang, "voice_starting", name=coach_title), force=True)
         else:
             self._tracker = ExerciseTracker(
                 exercise_key=self.selected_exercise,
@@ -607,8 +659,8 @@ class MotionSenseApp(tk.Tk):
                 weight_kg=self.weight_kg,
             )
             posture_tips = EXERCISES[self.selected_exercise].posture_tips
-            coach_title = EXERCISES[self.selected_exercise].name
-            self._voice.speak(f"Starting {coach_title}", force=True)
+            coach_title = localized_activity_name(self.lang, "exercise", self.selected_exercise, EXERCISES[self.selected_exercise].name)
+            self._voice.speak(tr(self.lang, "voice_starting", name=coach_title), force=True)
 
         self._running = True
 
@@ -616,9 +668,9 @@ class MotionSenseApp(tk.Tk):
         hud.pack(fill="x")
 
         initial_counter = (
-            f"HOLD: 0.0s/{self.target_hold_seconds}s"
+            f"{tr(self.lang, 'hold_prefix')}: 0.0s/{self.target_hold_seconds}s"
             if self.mode == "yoga"
-            else f"REPS: 0/{self.target_reps}"
+            else f"{tr(self.lang, 'reps_prefix')}: 0/{self.target_reps}"
         )
         self._reps_label = tk.Label(
             hud,
@@ -649,7 +701,7 @@ class MotionSenseApp(tk.Tk):
 
         self._stage_label = tk.Label(
             hud,
-            text="ALIGNING..." if self.mode == "yoga" else "STAGE: START",
+            text=tr(self.lang, "aligning") if self.mode == "yoga" else tr(self.lang, "stage_start"),
             bg=theme.BG_DARK,
             fg=theme.TEXT_PRIMARY,
             font=("Segoe UI", 13, "bold"),
@@ -658,9 +710,9 @@ class MotionSenseApp(tk.Tk):
         )
         self._stage_label.pack(side="left")
 
-        tk.Button(
+        self._finish_btn = tk.Button(
             hud,
-            text="Finish Session",
+            text=tr(self.lang, "finish_session"),
             bg=theme.ACCENT_RED,
             fg=theme.TEXT_PRIMARY,
             font=("Segoe UI", 11, "bold"),
@@ -669,11 +721,26 @@ class MotionSenseApp(tk.Tk):
             padx=14,
             pady=6,
             command=self._finish_session,
-        ).pack(side="right")
+        )
+        self._finish_btn.pack(side="right")
+
+        self._lang_btn = tk.Button(
+            hud,
+            text=f"🌐 {tr(self.lang, 'lang_toggle')}",
+            bg=theme.BG_DARK,
+            fg=theme.ACCENT_TEAL,
+            font=("Segoe UI", 10, "bold"),
+            relief="flat",
+            cursor="hand2",
+            padx=10,
+            pady=6,
+            command=lambda: self._toggle_language("live"),
+        )
+        self._lang_btn.pack(side="right", padx=(0, 8))
 
         self._voice_btn = tk.Button(
             hud,
-            text="Voice: ON" if self.voice_enabled else "Voice: OFF",
+            text=tr(self.lang, "voice_on" if self.voice_enabled else "voice_off"),
             bg=theme.ACCENT_TEAL if self.voice_enabled else theme.BG_DARK,
             fg=theme.TEXT_DARK if self.voice_enabled else theme.TEXT_MUTED,
             font=("Segoe UI", 11, "bold"),
@@ -688,7 +755,7 @@ class MotionSenseApp(tk.Tk):
         if self.mode == "exercise":
             tk.Button(
                 hud,
-                text="Calibrate (S)",
+                text=tr(self.lang, "calibrate"),
                 bg=theme.ACCENT_AMBER,
                 fg=theme.TEXT_DARK,
                 font=("Segoe UI", 11, "bold"),
@@ -719,29 +786,41 @@ class MotionSenseApp(tk.Tk):
         coach_panel = tk.Frame(
             body,
             bg=theme.BG_CARD,
-            width=300,
-            padx=14,
-            pady=14,
+            width=310,
+            padx=12,
+            pady=10,
             highlightthickness=1,
             highlightbackground=theme.BORDER_SUBTLE,
         )
         coach_panel.pack(side="right", fill="y")
         coach_panel.pack_propagate(False)
 
-        tk.Label(
+        self._coach_title_lbl = tk.Label(
             coach_panel,
-            text=f"Posture Coach — {coach_title}",
+            text=f"{tr(self.lang, 'posture_coach')} — {coach_title}",
             bg=theme.BG_CARD,
             fg=theme.ACCENT_TEAL,
-            font=("Segoe UI", 12, "bold"),
+            font=("Segoe UI", 11, "bold"),
             anchor="w",
-            wraplength=270,
+            wraplength=280,
             justify="left",
-        ).pack(fill="x", pady=(0, 10))
+        )
+        self._coach_title_lbl.pack(fill="x", pady=(0, 6))
+
+        clone_key = self.selected_asana if self.mode == "yoga" else self.selected_exercise
+        self._clone_widget = PostureCloneWidget(
+            coach_panel,
+            mode=self.mode,
+            activity_key=clone_key,
+            lang=self.lang,
+            width=260,
+            height=205,
+        )
+        self._clone_widget.pack(fill="x", pady=(0, 8))
 
         tk.Label(
             coach_panel,
-            text="IDEAL POSTURE CHECKLIST",
+            text=tr(self.lang, "ideal_checklist"),
             bg=theme.BG_CARD,
             fg=theme.TEXT_MUTED,
             font=("Segoe UI", 9, "bold"),
@@ -762,7 +841,7 @@ class MotionSenseApp(tk.Tk):
 
         tk.Label(
             coach_panel,
-            text="LIVE FIX TO COMPLETE REP" if self.mode == "exercise" else "LIVE ALIGNMENT FIX",
+            text=tr(self.lang, "live_fix_ex") if self.mode == "exercise" else tr(self.lang, "live_fix_yoga"),
             bg=theme.BG_CARD,
             fg=theme.ACCENT_AMBER,
             font=("Segoe UI", 9, "bold"),
@@ -785,7 +864,7 @@ class MotionSenseApp(tk.Tk):
 
         tk.Label(
             coach_panel,
-            text="MISTAKES THIS SESSION",
+            text=tr(self.lang, "mistakes_session"),
             bg=theme.BG_CARD,
             fg=theme.TEXT_MUTED,
             font=("Segoe UI", 9, "bold"),
@@ -794,7 +873,7 @@ class MotionSenseApp(tk.Tk):
 
         self._mistakes_label = tk.Label(
             coach_panel,
-            text="None yet ✓",
+            text=tr(self.lang, "none_yet"),
             bg=theme.BG_CARD,
             fg=theme.ACCENT_GREEN,
             font=("Segoe UI", 10),
@@ -807,7 +886,7 @@ class MotionSenseApp(tk.Tk):
         banner_start_text = (
             YOGA_ASANAS[self.selected_asana].alignment_cue
             if self.mode == "yoga"
-            else "Press 'S' at start & end positions to calibrate, or begin your reps"
+            else tr(self.lang, "banner_start_ex")
         )
         self._feedback_banner = tk.Label(
             self._container,
@@ -829,7 +908,7 @@ class MotionSenseApp(tk.Tk):
         self.voice_enabled = not self.voice_enabled
         self._voice.set_enabled(self.voice_enabled)
         self._voice_btn.config(
-            text="Voice: ON" if self.voice_enabled else "Voice: OFF",
+            text=tr(self.lang, "voice_on" if self.voice_enabled else "voice_off"),
             bg=theme.ACCENT_TEAL if self.voice_enabled else theme.BG_DARK,
             fg=theme.TEXT_DARK if self.voice_enabled else theme.TEXT_MUTED,
         )
@@ -868,25 +947,25 @@ class MotionSenseApp(tk.Tk):
         if isinstance(self._tracker, YogaTracker):
             joint_vertex = self._tracker.config.primary_joint_idx
             self._reps_label.config(
-                text=f"HOLD: {analysis.hold_seconds:.1f}s / {int(analysis.target_seconds)}s"
+                text=f"{tr(self.lang, 'hold_prefix')}: {analysis.hold_seconds:.1f}s / {int(analysis.target_seconds)}s"
             )
-            status_txt = "ALIGNED" if analysis.aligned else "ADJUST"
+            status_txt = tr(self.lang, "aligned") if analysis.aligned else tr(self.lang, "adjust")
             self._stage_label.config(text=f"{status_txt} ({int(analysis.angle)}°)")
 
             if analysis.hold_seconds >= analysis.target_seconds and not self._yoga_target_spoken:
                 self._yoga_target_spoken = True
-                self._voice.speak("Target hold completed! Great job.", force=True)
+                self._voice.speak(tr(self.lang, "voice_yoga_done"), force=True)
             elif analysis.feedback_level == FEEDBACK_ERROR:
                 self._voice.speak(analysis.feedback_text)
         else:
             joint_vertex = self._tracker.config.landmarks[1]
-            self._reps_label.config(text=f"REPS: {analysis.reps}/{analysis.target_reps}")
-            stage_arrow = "↑ UP" if analysis.stage == "MID" else "↓ DOWN"
+            self._reps_label.config(text=f"{tr(self.lang, 'reps_prefix')}: {analysis.reps}/{analysis.target_reps}")
+            stage_arrow = tr(self.lang, "up") if analysis.stage == "MID" else tr(self.lang, "down")
             self._stage_label.config(text=f"{stage_arrow} ({int(analysis.angle)}°)")
 
             if analysis.reps > self._last_rep_spoken:
                 self._last_rep_spoken = analysis.reps
-                self._voice.speak(f"Rep {analysis.reps}", force=True)
+                self._voice.speak(tr(self.lang, "voice_rep", n=analysis.reps), force=True)
             elif analysis.feedback_level == FEEDBACK_ERROR:
                 self._voice.speak(analysis.feedback_text)
 
@@ -918,7 +997,7 @@ class MotionSenseApp(tk.Tk):
             err_lines = "\n".join(f"• {k}: {v}x" for k, v in analysis.error_counts.items())
             self._mistakes_label.config(text=err_lines, fg=theme.ACCENT_RED)
         else:
-            self._mistakes_label.config(text="None yet ✓", fg=theme.ACCENT_GREEN)
+            self._mistakes_label.config(text=tr(self.lang, "none_yet"), fg=theme.ACCENT_GREEN)
 
         self._after_id = self.after(15, self._update_frame)
 
@@ -927,7 +1006,7 @@ class MotionSenseApp(tk.Tk):
         self._stop_capture()
         if summary is not None:
             self._save_to_history(summary)
-            self._voice.speak("Workout session completed!", force=True)
+            self._voice.speak(tr(self.lang, "voice_session_done"), force=True)
             self.show_summary(summary)
         else:
             self.show_splash()

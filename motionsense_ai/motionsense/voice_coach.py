@@ -1,4 +1,4 @@
-"""Offline AI Voice Coach using pyttsx3 (with Windows COM init & SAPI fallback) in a background thread."""
+"""Offline AI Voice Coach using pyttsx3 (with Windows COM init, Hindi voice selection & SAPI fallback)."""
 
 from __future__ import annotations
 
@@ -16,12 +16,30 @@ except ImportError:  # pragma: no cover
     pyttsx3 = None
 
 
-def _speak_blocking(text: str) -> None:
+def _select_voice_for_lang(engine: object, language: str) -> None:
+    """Pick a Hindi voice if requested and installed; otherwise keep default."""
+    if language != "hi":
+        return
+    try:
+        voices = engine.getProperty("voices") or []
+        for voice in voices:
+            vid = str(getattr(voice, "id", "")).lower()
+            vname = str(getattr(voice, "name", "")).lower()
+            langs = [str(x).lower() for x in (getattr(voice, "languages", []) or [])]
+            if "hi" in vid or "hindi" in vname or any("hi" in lg for lg in langs) or "hemant" in vname or "kalpana" in vname:
+                engine.setProperty("voice", voice.id)
+                return
+    except Exception:
+        pass
+
+
+def _speak_blocking(text: str, language: str = "en") -> None:
     """Speak one utterance reliably on Windows/macOS/Linux."""
     if pyttsx3 is not None:
         try:
             engine = pyttsx3.init()
-            engine.setProperty("rate", 175)
+            engine.setProperty("rate", 168 if language == "hi" else 175)
+            _select_voice_for_lang(engine, language)
             engine.say(text)
             engine.runAndWait()
             try:
@@ -51,11 +69,12 @@ def _speak_blocking(text: str) -> None:
 
 
 class VoiceCoach:
-    """Thread-safe offline text-to-speech coach with rate-limiting and mute toggle."""
+    """Thread-safe offline text-to-speech coach with rate-limiting, language, and mute toggle."""
 
-    def __init__(self, enabled: bool = True, cooldown_seconds: float = 2.5) -> None:
+    def __init__(self, enabled: bool = True, cooldown_seconds: float = 2.5, language: str = "en") -> None:
         self.enabled = enabled and (pyttsx3 is not None or sys.platform == "win32")
         self.cooldown_seconds = cooldown_seconds
+        self.language = language if language in ("en", "hi") else "en"
         self._queue: "queue.Queue[Optional[str]]" = queue.Queue(maxsize=3)
         self._last_spoken_text: str = ""
         self._last_spoken_at: float = 0.0
@@ -82,7 +101,7 @@ class VoiceCoach:
                 if text is None:
                     break
                 if self.enabled:
-                    _speak_blocking(text)
+                    _speak_blocking(text, self.language)
         finally:
             if sys.platform == "win32":
                 try:
@@ -109,6 +128,10 @@ class VoiceCoach:
             self._queue.put_nowait(text)
         except queue.Full:
             pass
+
+    def set_language(self, language: str) -> None:
+        if language in ("en", "hi"):
+            self.language = language
 
     def set_enabled(self, enabled: bool) -> None:
         self.enabled = enabled and (pyttsx3 is not None or sys.platform == "win32")

@@ -1,0 +1,25 @@
+{
+  "name": "MotionSense AI \u2014 Fitness & Yoga Trainer",
+  "short_name": "MotionSense AI",
+  "description": "Real-time AI pose detection, rep counter, yoga alignment coach, Hindi/English voice guidance, and 360-degree 3D posture clone.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0B1622",
+  "theme_color": "#0B1622",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
